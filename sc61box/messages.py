@@ -371,6 +371,10 @@ MESSAGES: dict[str, dict[str, str | tuple[str, str]]] = {
         "ja": "本体",
         "en": "Machine",
     },
+    "app.switch_model_tip": {
+        "ja": "機種を切り替える(RAMを保存して開き直す)",
+        "en": "Switch the model (saves the RAM and reopens)",
+    },
     "app.save_load_state_switch": {
         "ja": "状態の保存と復元、スイッチ、RESET",
         "en": "Save and load state, switch, RESET",

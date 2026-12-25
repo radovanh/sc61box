@@ -1695,6 +1695,10 @@ class App:
             BarButton(tr("app.view_input"), menu("view"), short=tr("app.view"), menu="view",
                       tip=view_tip),
         ]  # fmt: skip
+        if not host.WEB:  # 機種の切り替え(閉じてRAMを保存し、選んだ機種で開き直す)
+            title = self.m.model.title
+            buttons.insert(2, BarButton(title, menu("model"), short=title, menu="model",
+                                        tip=tr("app.switch_model_tip")))  # fmt: skip
         if self.halted:
             tip = tr("app.resume_execution_p", c=c)
             buttons.append(
@@ -2041,6 +2045,8 @@ class App:
             return [item(tr("app.speed", speed=speed_label(v)), "",
                          lambda v=v: self.set_speed(v))
                     for v in self.SPEEDS]  # fmt: skip
+        if kind == "model":
+            return [item(m.title, "", partial(self.switch_model_to, m.name)) for m in MODELS.values()]
         if kind == "bench":
             return self.bench_items()
         if kind == "paper":
@@ -2123,7 +2129,16 @@ class App:
             return str(REC_SHAPE_NAMES[self.rec_shape])
         if kind == "contrast":
             return contrast_label(self.panel.contrast)
+        if kind == "model":
+            return self.m.model.title
         return switch_label(self.m.mode)
+
+    def switch_model_to(self, name: str) -> None:
+        """選んだ機種に切り替える。いまの機種を閉じて(RAMは保存する)、cliがその機種で開き直す"""
+        if name == self.m.model.name:
+            return
+        self.switch_model = name
+        self.closing = True
 
     def set_speed(self, speed: float) -> None:
         self.turbo = speed

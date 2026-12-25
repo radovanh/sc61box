@@ -174,11 +174,21 @@ def start(
         path = export_program(m, export)
         typer.echo(path or tr("common.no_program_export"))
         return
-    try:
-        App(args).run()
-    except (RomNotFound, FileNotFoundError, DumpError) as e:
-        typer.echo(str(e), err=True)
-        raise typer.Exit(1) from e
+    while True:
+        try:
+            app = App(args)
+            app.run()
+        except (RomNotFound, FileNotFoundError, DumpError) as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+        new_model = getattr(app, "switch_model", None)
+        if not new_model:
+            break
+        # 操作欄の機種のメニューで選んだ機種で開き直す。起動のときのプログラムなどは渡さない
+        args.model = new_model
+        args.card = 0
+        args.program = args.type = args.load = args.tape = args.state = None
+        args.run = False
 
 
 def _routine_tool(model: str, check: str | None, show: bool = False) -> None:
