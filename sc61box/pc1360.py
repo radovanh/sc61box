@@ -30,6 +30,7 @@ from .sc61860 import A, B, I
 
 BANK_SIZE = 0x4000
 BANKS = 8
+CARD_KB = 32  # shown after the name in the model menu
 BAS_ROM_SIZE = BANK_SIZE * BANKS
 # A single bank, as other emulators name them (16 KB, the size of the PC-1251's BASIC ROM)
 BANK_FILE = re.compile(r"b[0-7]-1360\.rom", re.IGNORECASE)

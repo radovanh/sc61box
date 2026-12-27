@@ -290,6 +290,16 @@ def test_single_bank_is_not_taken_for_a_basic_rom(tmp_path):
         open(paths.data_dir() + "/bas-1251.rom", "rb")
 
 
+def test_menu_shows_the_card():
+    app = make_app("1360", norom=True)
+    labels = [i.label for i in app.popup_items("model")]
+    assert labels.count("PC-1360 32KBカード") == 1 and "PC-1360" not in labels
+    assert {"PC-1350", "PC-1350 8KBカード", "PC-1350 16KBカード"} <= set(labels)
+    app.open_bar_popup("model")
+    assert app.popup_mark() == "PC-1360 32KBカード"
+    assert app.bar_info().startswith("PC-1360 32KBカード")
+
+
 def test_card_is_ignored():
     assert new_machine("1360", 16, rom=False).card == 0
     assert pc1360.MODEL.ram == (0x8000, 0x10000)

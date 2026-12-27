@@ -251,6 +251,8 @@ PAD_SOURCES = ("app.saved", "app.saved_default", "app.factory_mapping", "app.pad
 
 def model_label(title: str, card: int) -> str:
     """機種のメニューの表示(RAMカードがあればその大きさも)"""
+    if title == pc1360.MODEL.title:  # PC-1360 (fork): its card is fixed (m.card stays 0)
+        card = pc1360.CARD_KB
     return title + (" " + tr("app.kb_card", n=card) if card else "")
 
 
@@ -1755,7 +1757,7 @@ class App:
     def bar_info(self) -> str:
         """操作欄の右に出す、いまの設定(速さと一時停止はボタンに出る)"""
         m = self.m
-        parts = [m.model.title + (" " + tr("app.kb_card", n=m.card) if m.card else "")]
+        parts = [model_label(m.model.title, m.card)]  # PC-1360 (fork): was written out here
         if self.last_prog is not None:
             parts.append(self.last_prog.title or self.last_prog.name)
         if self.numpad_arrows:
