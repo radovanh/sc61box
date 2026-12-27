@@ -186,7 +186,7 @@ def start(
             break
         # 操作欄の機種のメニューで選んだ機種で開き直す。起動のときのプログラムなどは渡さない
         args.model = new_model
-        args.card = 0
+        args.card = app.switch_card
         args.program = args.type = args.load = args.tape = args.state = None
         args.run = False
 

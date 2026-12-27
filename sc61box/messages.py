@@ -371,6 +371,54 @@ MESSAGES: dict[str, dict[str, str | tuple[str, str]]] = {
         "ja": "本体",
         "en": "Machine",
     },
+    "app.load": {
+        "ja": "読込",
+        "en": "Load",
+    },
+    "app.load_file": {
+        "ja": "ファイルを読み込む",
+        "en": "Load file",
+    },
+    "app.load_file_menu": {
+        "ja": "ファイルを読み込む…",
+        "en": "Load file…",
+    },
+    "app.load_file_tip": {
+        "ja": "ファイルを選んで読み込む(.bas .hex .bin など)",
+        "en": "Choose a file to load (.bas, .hex, .bin…)",
+    },
+    "app.all_files": {
+        "ja": "すべてのファイル",
+        "en": "All files",
+    },
+    "app.no_file_dialog": {
+        "ja": "ファイルを選ぶ画面を出せません: {error}",
+        "en": "Cannot show the file dialog: {error}",
+    },
+    "app.bin_address": {
+        "ja": "{name}を置く番地(16進)",
+        "en": "Load address for {name} (hex)",
+    },
+    "app.bad_address": {
+        "ja": "番地を読めません: {text}",
+        "en": "Not an address: {text}",
+    },
+    "app.bin_loaded": {
+        "ja": "{name}を&{addr:04X}に読み込みました。RUNモードで {call} を実行します",
+        "en": "Loaded {name} at &{addr:04X}. Run it with {call} in RUN mode",
+    },
+    "app.choose_program_folder": {
+        "ja": "プログラムのフォルダを選ぶ",
+        "en": "Choose a program folder",
+    },
+    "overlay.all_programs_a": {
+        "ja": "標準の一覧(A)",
+        "en": "Default list (A)",
+    },
+    "overlay.all_programs": {
+        "ja": "標準",
+        "en": "Default",
+    },
     "app.switch_model_tip": {
         "ja": "機種を切り替える(RAMを保存して開き直す)",
         "en": "Switch the model (saves the RAM and reopens)",

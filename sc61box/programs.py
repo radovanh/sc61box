@@ -639,6 +639,22 @@ def scan(dirs: list[str] | None = None) -> list[Program]:
     return [p for p in progs if shown(p)]
 
 
+def folder_items(folder: str) -> list[Program]:
+    """利用者が選んだフォルダのプログラム。scanのものに加えて、直下の.binも出す(読み込むときに
+    番地を聞く)。ほかのプログラムが# bin:で使う.binは出さない"""
+    progs = scan([folder])
+    used = {os.path.realpath(x) for p in progs for x in p.paths}
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        names = []
+    for f in names:
+        path = os.path.abspath(os.path.join(folder, f))
+        if f.lower().endswith(".bin") and os.path.isfile(path) and os.path.realpath(path) not in used:
+            progs.append(Program(name=f, title=f, paths=[path]))
+    return progs
+
+
 def find(name: str, model: str = "") -> Program | None:
     """パスか、プログラムのフォルダにある名前から探す。modelのフォルダ、元の機種のフォルダ、
     直下、ほかの機種のフォルダの順に見る"""

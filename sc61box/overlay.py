@@ -182,7 +182,8 @@ class ProgramMenu:
 
     ROWS = 12  # 見える行の数(ウィンドウが低ければ減らす)
 
-    def __init__(self, items: list) -> None:
+    def __init__(self, items: list, chosen: str = "") -> None:
+        self.chosen = chosen  # 利用者が選んだフォルダ。空ならいつものプログラムのフォルダ
         self.all = items
         self.items = items  # 探す文字に合うもの
         self.query: str | None = None  # 探す文字。Noneなら探していない
@@ -230,14 +231,17 @@ class ProgramMenu:
     # ボタン: (表示, 短い表示, 動作の名前)。動作はApp.menu_actionが受ける。上の右には一覧
     # そのものの操作、下には選んだプログラムの操作を置く。下の2つはウィンドウが狭くても名前を
     # 略さない
-    @staticmethod
-    def top_buttons() -> tuple[tuple[str, str, str], ...]:
+    def top_buttons(self) -> tuple[tuple[str, str, str], ...]:
         if host.WEB:  # ブラウザには開くフォルダがないので、ファイルを選んで読み込む
             folder = (tr("overlay.load_file_o"), tr("overlay.file"), "folder")
         else:
             folder = (tr("overlay.open_folder_o"), tr("overlay.folder"), "folder")
+        back = ()
+        if self.chosen:  # 選んだフォルダから、いつものフォルダの一覧に戻る
+            back = ((tr("overlay.all_programs_a"), tr("overlay.all_programs"), "default"),)
         return (
             folder,
+            *back,
             (tr("overlay.reload_r"), tr("overlay.reload"), "reload"),
             (tr("common.close_esc"), tr("overlay.close"), "close"),
         )
@@ -293,7 +297,11 @@ class ProgramMenu:
         y0 = max(10, (dst.get_height() - h) // 2)
         box = _panel(w, h, 255)
         self.box = pygame.Rect(x0, y0, w, h)
-        title = font.render(tr("common.programs"), True, WHITE)
+        heading = tr("common.programs")
+        if self.chosen:
+            name = os.path.basename(self.chosen.rstrip("/\\")) or self.chosen
+            heading = f"{heading}: {self._fit(font, name, w // 4)}"
+        title = font.render(heading, True, WHITE)
         # 右上の一覧の操作(幅が足りなければ短い表示にし、左の見出しを省いて探す欄を広く取る)
         top_specs = self.top_buttons()
         full = sum(font.size(b[0])[0] + 24 for b in top_specs)

@@ -248,6 +248,11 @@ REC_SHAPE_NAMES = {
 PAD_SOURCES = ("app.saved", "app.saved_default", "app.factory_mapping", "app.pad")
 
 
+def model_label(title: str, card: int) -> str:
+    """機種のメニューの表示(RAMカードがあればその大きさも)"""
+    return title + (" " + tr("app.kb_card", n=card) if card else "")
+
+
 def speed_label(speed: float) -> str:
     return "×1/2" if speed == 0.5 else f"×{speed}"
 
@@ -522,6 +527,7 @@ class App:
         self.tape_out = tape.TapeOut()  # CSAVEの音を監視してwavに書き出す
         self.loading = ""
         self.load_help = ""  # 読み込み終わりに出す説明(# help:)
+        self.bin_addr: int | None = None  # 前に.binを読み込んだ番地(次に聞くときの初めの値)
         self.undo_state: dict | None = None  # 最後にプログラムを読み込む直前の状態
         self.undo_title = ""
         # 読み込む直前の(last_prog, loading, load_help, pad_prog, pad_map, pad_dirty)
@@ -1699,6 +1705,8 @@ class App:
             title = self.m.model.title
             buttons.insert(2, BarButton(title, menu("model"), short=title, menu="model",
                                         tip=tr("app.switch_model_tip")))  # fmt: skip
+            buttons.insert(1, BarButton(tr("app.load"), self.load_dialog, "", tr("app.load"),
+                                        tr("app.load_file_tip")))  # fmt: skip
         if self.halted:
             tip = tr("app.resume_execution_p", c=c)
             buttons.append(
@@ -1923,8 +1931,12 @@ class App:
             if host.WEB and not self.bench_only:
                 share = item(tr("app.web_copy_program_link"), "", self.share_program,
                              tr("app.web_copy_program_link_note"))  # fmt: skip
+            load = None
+            if not host.WEB:
+                load = item(tr("app.load_file_menu"), "", self.load_dialog)
             items = [
                 item(tr("app.program_list"), f"{c}O", self.open_menu),
+                *([load] if load else []),
                 export,
                 *([listing] if listing else []),
                 *([share] if share else []),
@@ -2046,7 +2058,11 @@ class App:
                          lambda v=v: self.set_speed(v))
                     for v in self.SPEEDS]  # fmt: skip
         if kind == "model":
-            return [item(m.title, "", partial(self.switch_model_to, m.name)) for m in MODELS.values()]
+            return [
+                item(model_label(m.title, card), "", partial(self.switch_model_to, m.name, card))
+                for m in MODELS.values()
+                for card in ((0, 8, 16) if m.family == "1350" else (0,))
+            ]
         if kind == "bench":
             return self.bench_items()
         if kind == "paper":
@@ -2130,14 +2146,15 @@ class App:
         if kind == "contrast":
             return contrast_label(self.panel.contrast)
         if kind == "model":
-            return self.m.model.title
+            return model_label(self.m.model.title, self.m.card)
         return switch_label(self.m.mode)
 
-    def switch_model_to(self, name: str) -> None:
-        """選んだ機種に切り替える。いまの機種を閉じて(RAMは保存する)、cliがその機種で開き直す"""
-        if name == self.m.model.name:
+    def switch_model_to(self, name: str, card: int = 0) -> None:
+        """選んだ機種とRAMカード(PC-1350)に切り替える。いまの機種を閉じて(RAMは保存する)、
+        cliがその機種で開き直す"""
+        if name == self.m.model.name and card == self.m.card:
             return
-        self.switch_model = name
+        self.switch_model, self.switch_card = name, card
         self.closing = True
 
     def set_speed(self, speed: float) -> None:
@@ -2682,13 +2699,61 @@ class App:
             self.put_rom(path)
             return
         name = os.path.basename(path)
-        if path.lower().endswith(".bin"):  # 置く番地がわからない
-            self.say(tr("app.load_write_bin_name", name=name), 6)
+        if path.lower().endswith(".bin"):  # 置く番地は聞く(ブラウザでは聞けないので知らせる)
+            if host.WEB:
+                self.say(tr("app.load_write_bin_name", name=name), 6)
+            else:
+                self.open_bin(path)
             return
         try:
             self.typer.add_text(open(path, encoding="utf-8").read())
         except (OSError, UnicodeDecodeError):
             self.say(tr("app.cannot_read_name", name=name), 4)
+
+    def load_dialog(self) -> None:
+        """パソコンで、読み込むファイルを選んでもらって開く"""
+        kinds = " ".join(f"*{e}" for e in (*programs.EXTS, ".bin", ".wav", ".rom"))
+        types = [(tr("app.load_file"), kinds), (tr("app.all_files"), "*")]
+        try:
+            path = host.pick_file(tr("app.load_file"), types)
+        except OSError as e:
+            self.say(tr("app.no_file_dialog", error=e), 8)
+            return
+        finally:
+            self.release_all()  # ダイアログを出しているあいだに離した分は届かない
+        if path:
+            self.open_file(os.path.normpath(path))
+
+    def open_bin(self, path: str, run: bool = False) -> None:
+        """番地を聞いて、マシン語のバイナリを読み込む。runならCALLも打つ"""
+        name = os.path.basename(path)
+        default = self.bin_addr if self.bin_addr is not None else self.m.model.prog_start
+        try:
+            text = host.ask_text(
+                tr("app.load_file"), tr("app.bin_address", name=name), f"&{default:04X}"
+            )
+        except OSError:
+            self.say(tr("app.load_write_bin_name", name=name), 6)
+            return
+        finally:
+            self.release_all()
+        if text is None:
+            return
+        # BASICの書き方の&Hも受け付ける
+        addr = programs.parse_addr(re.sub(r"^\s*&[Hh]", "&", text))
+        if addr is None:
+            self.say(tr("app.bad_address", text=text), 5)
+            return
+        blocks, errors = programs.read_bin(path, addr, name + " ")
+        stem = os.path.splitext(name)[0]
+        call = f"CALL &{addr:04X}"
+        prog = programs.Program(
+            name=stem, title=stem, paths=[path], blocks=blocks, errors=errors, run=call,
+            model=self.m.model.name, links=[f"bin: {name} &{addr:04X}"],
+            help=tr("app.bin_loaded", name=name, addr=addr, call=call),
+        )  # fmt: skip
+        self.bin_addr = addr
+        self.open_program(prog, run=run)
 
     def put_rom(self, path: str) -> None:
         """ROMのファイルを、データのフォルダに機種のROMの名前で置く(次に起動したときから使う)。
@@ -2776,12 +2841,20 @@ class App:
             self.pad_note = ""
         self.say(text, seconds)
 
+    def program_folder(self) -> str:
+        """一覧で利用者が選んだフォルダ(パソコン)。選んでいないか、なくなっていれば空"""
+        folder = None if host.WEB else self._view_pref("program_folder")
+        return folder if isinstance(folder, str) and os.path.isdir(folder) else ""
+
     def open_menu(self) -> None:
         """プログラムの一覧を開く"""
-        items = programs.scan()
+        chosen = self.program_folder()
+        items = programs.folder_items(chosen) if chosen else programs.scan()
         if self.norom:  # ROMなしでは、ROMなしのBASICか作業欄だけで動かせるもの(読み込みと同じ)
             items = [p for p in items if p.without_rom(basic=not self.bench_only)]
-        self.menu = ProgramMenu(programs.for_model(items, self.m.model.name, self.m.writable))
+        if not chosen:  # 選んだフォルダは、機種で絞らずに中のものをすべて出す
+            items = programs.for_model(items, self.m.model.name, self.m.writable)
+        self.menu = ProgramMenu(items, chosen)
         self._make_room()
 
     def menu_key(self, ev) -> None:
@@ -2798,11 +2871,13 @@ class App:
             menu.page(-1 if ev.key == pygame.K_PAGEUP else 1)
         elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and menu.items:
             self.menu = None
-            self.open_program(menu.items[menu.sel], run=not ev.mod & pygame.KMOD_SHIFT)
+            self.open_listed(menu.items[menu.sel], run=not ev.mod & pygame.KMOD_SHIFT)
         elif menu.query is not None:  # 探す字はtext_inputで受ける
             return
         elif ev.key == pygame.K_o:
-            self.open_folder()
+            self.choose_folder()
+        elif ev.key == pygame.K_a and menu.chosen:
+            self.default_folder()
         elif ev.key == pygame.K_r:
             self.open_menu()
 
@@ -2830,13 +2905,56 @@ class App:
                 menu.search("")
         elif act in ("run", "load") and menu.items:
             self.menu = None
-            self.open_program(menu.items[menu.sel], run=act == "run")
+            self.open_listed(menu.items[menu.sel], run=act == "run")
         elif act == "folder":
-            self.open_folder()
+            self.choose_folder()
+        elif act == "default":
+            self.default_folder()
         elif act == "reload":
             self.open_menu()
         elif act == "close":
             self.menu = None
+
+    def open_listed(self, prog: programs.Program, run: bool) -> None:
+        """一覧で選んだものを読み込む。.binは番地を聞く"""
+        if prog.paths and prog.paths[0].lower().endswith(".bin"):
+            self.open_bin(prog.paths[0], run)
+        else:
+            self.open_program(prog, run=run)
+
+    def choose_folder(self) -> None:
+        """一覧に出すフォルダを選んでもらう(次に起動したときも同じ)。ブラウザでは、読み込む
+        ファイルを選んでもらう"""
+        if host.WEB:
+            host.choose_files()
+            return
+        try:
+            folder = host.pick_folder(
+                tr("app.choose_program_folder"), self.program_folder() or programs.user_dir()
+            )
+        except OSError as e:
+            self.say(tr("app.no_file_dialog", error=e), 8)
+            return
+        finally:
+            self.release_all()
+        if folder:
+            self._save_folder(os.path.normpath(folder))
+            self.open_menu()
+
+    def default_folder(self) -> None:
+        """いつものプログラムのフォルダの一覧に戻る"""
+        self._save_folder("")
+        self.open_menu()
+
+    def _save_folder(self, folder: str) -> None:
+        prefs = self._view_prefs()
+        prefs["program_folder"] = folder
+        try:
+            os.makedirs(STATE_DIR, exist_ok=True)
+            with open(view_file(), "w", encoding="utf-8") as f:
+                json.dump(prefs, f)
+        except OSError:
+            pass
 
     @staticmethod
     def reveal(path: str) -> None:
@@ -3530,7 +3648,8 @@ class App:
             self.help -= 1
             draw_help(win, font, help_lines(self.bench_only, self.is1350))
         if self.menu is not None:
-            folder = "" if host.WEB else _short(programs.user_dir())  # ブラウザには見せる場所がない
+            # ブラウザには見せる場所がない
+            folder = "" if host.WEB else _short(self.menu.chosen or programs.user_dir())
             self.menu.draw(win, font, self.m.model.name, folder)
         if self.popup is not None:
             self.popup.draw(win, font, self.popup_items(), self.popup_mark())

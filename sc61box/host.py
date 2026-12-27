@@ -6,7 +6,8 @@
 
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 import pygame
 
@@ -88,6 +89,50 @@ def choose_files() -> None:
     from . import web
 
     web.choose_files()
+
+
+def pick_file(title: str, types: list[tuple[str, str]]) -> str | None:
+    """パソコンで、ファイルを選ぶダイアログを出す。やめたらNone。tkinterがなければOSError"""
+    with _dialog() as root:
+        from tkinter import filedialog
+
+        return filedialog.askopenfilename(parent=root, title=title, filetypes=types) or None
+
+
+def pick_folder(title: str, initial: str) -> str | None:
+    """パソコンで、フォルダを選ぶダイアログを出す。やめたらNone。tkinterがなければOSError"""
+    with _dialog() as root:
+        from tkinter import filedialog
+
+        return (
+            filedialog.askdirectory(parent=root, title=title, initialdir=initial, mustexist=True)
+            or None
+        )
+
+
+def ask_text(title: str, prompt: str, initial: str) -> str | None:
+    """パソコンで、1行の文字を入れるダイアログを出す。やめたらNone。tkinterがなければOSError"""
+    with _dialog() as root:
+        from tkinter import simpledialog
+
+        return simpledialog.askstring(title, prompt, initialvalue=initial, parent=root)
+
+
+@contextmanager
+def _dialog() -> Iterator:
+    """ダイアログの親にする、見えないTkのウィンドウ"""
+    try:
+        import tkinter
+
+        root = tkinter.Tk()
+    except Exception as e:  # tkinter.TclError(Tcl/Tkが見つからないなど)
+        raise OSError(str(e)) from e
+    try:
+        root.withdraw()
+        root.attributes("-topmost", True)
+        yield root
+    finally:
+        root.destroy()
 
 
 def deliver(path: str) -> None:
