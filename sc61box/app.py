@@ -25,6 +25,7 @@ from . import (
     loading,
     padmenu,
     paths,
+    pc1360,  # PC-1360 (fork)
     programs,
     recorder,
     routines,
@@ -412,7 +413,7 @@ class App:
         pygame.mixer.pre_init(RATE, -16, 1, 512, allowedchanges=0)
         i18n.set_language(i18n.choose(args.lang, self._view_pref("lang")))
         model = args.model
-        card = args.card if MODELS[model].family == "1350" else 0
+        card = args.card if model == "1350" else 0  # PC-1360 (fork): was family == "1350"
         # ROMがなければROMなしで動かし、マシン語の作業欄を出す
         self.m, norom = open_machine(model, card, args.overseas, args.norom, args.basic)
         self.is1350 = self.m.model.family == "1350"
@@ -2061,7 +2062,7 @@ class App:
             return [
                 item(model_label(m.title, card), "", partial(self.switch_model_to, m.name, card))
                 for m in MODELS.values()
-                for card in ((0, 8, 16) if m.family == "1350" else (0,))
+                for card in ((0, 8, 16) if m.name == "1350" else (0,))  # PC-1360 (fork): was family
             ]
         if kind == "bench":
             return self.bench_items()
@@ -2769,7 +2770,8 @@ class App:
         notes = []
         name = rom_alias(file)
         if name is None:
-            name = rom_by_size(len(data), model)
+            if not pc1360.BANK_FILE.fullmatch(file):  # PC-1360 (fork): not a BASIC ROM by itself
+                name = rom_by_size(len(data), model)
             if name is None:
                 self.say(
                     tr("app.rom_not_recognized", file=file, size=rom_size(model.roms[1]) // 1024), 6

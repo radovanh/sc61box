@@ -355,6 +355,8 @@ def rom_size(name: str) -> int:
     """内部ROMは8KB、BASIC ROMは16KB(PC-1260/1261/1262は32KB)"""
     if name.startswith("cpu-"):
         return 0x2000
+    if name == "bas-1360.rom":  # PC-1360 (fork)
+        return 0x20000
     return 0x8000 if name in ("bas-1260.rom", "bas-1350.rom") else 0x4000
 
 
@@ -376,6 +378,8 @@ def new_machine(
 ) -> "PC1251":
     """機種の本体を作る。cardとoverseasはPC-1350だけが使う。romがFalseなら、ROMを読まずに
     ROMの番地を0で埋めた本体を作る(マシン語の作業欄で、ROMなしでマシン語だけを動かす)"""
+    if model == "1360":  # PC-1360 (fork)
+        return pc1360.PC1360(norom=not rom)
     if MODELS[model].family == "1350":
         return PC1350(model=model, card=card, overseas=overseas, norom=not rom)
     return PC1251(model=model, norom=not rom)
@@ -1330,3 +1334,6 @@ class PC1350(PC1251):
 
     def _program_top(self) -> int:
         return self._word(self.PROG_TOP_PTR)
+
+
+from . import pc1360  # noqa: E402  PC-1360 (fork): adds MODELS["1360"]; needs the classes above

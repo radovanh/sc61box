@@ -209,6 +209,9 @@ class Program:
         if not addrs:
             return None
         ok = [name for name in MODELS if fits(name, addrs, self.ram_top)]
+        # PC-1360 (fork): its RAM (8000-FFFF) covers the RAM and LCD of the PC-1251 and PC-1245, so
+        # the addresses alone say nothing. Its programs need "# model: 1360" or the folder pc1360
+        ok = [name for name in ok if name != "1360"]
         return [name for name in ok if BASE_MODEL.get(name) not in ok]
 
     def runs_on(self, model: str) -> bool:

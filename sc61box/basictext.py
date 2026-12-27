@@ -17,6 +17,8 @@ PC-1260/1261/1262とPC-1350(PC-1261系とPC-1350のBASIC)は次の形の行が�
 カナ(A1h〜DFh)は中間コードと重なるので、FEhを前に置いた2バイトで書く。
 """
 
+from . import pc1360_basic  # PC-1360 (fork)
+
 PROG_START = 0xB830
 
 # 中間コードではない文字
@@ -90,6 +92,8 @@ def program_lines(
 ) -> list[tuple[int, bytes]]:
     """(行番号, 中身)の列。プログラムがなければ空。pc1261(NoneならmemのROMで決める)なら
     PC-1261系とPC-1350の形で読む"""
+    if pc1360_basic.is_pc1360(mem):  # PC-1360 (fork)
+        return pc1360_basic.program_lines(mem, start)
     if is_pc1261(mem) if pc1261 is None else pc1261:
         return program_lines_pc1261(mem, start)
     out = []
@@ -151,6 +155,8 @@ def program_text(
 ) -> str:
     """RAMのプログラムをBASICの文字にする。startはプログラムの先頭(machine.program_start)。
     pc1261はPC-1261系とPC-1350の形か(NoneならmemのROMで決める。ROMなしの本体では機種から渡す)"""
+    if pc1360_basic.is_pc1360(mem):  # PC-1360 (fork)
+        return pc1360_basic.program_text(mem, start)
     pc1261 = is_pc1261(mem) if pc1261 is None else pc1261
     if keywords is None:
         keywords = keyword_table_pc1261(mem) if pc1261 else keyword_table(mem)
@@ -218,6 +224,8 @@ def encode_program(
     だけの行はその行を消す。PC-1251系かPC-1261系とPC-1350かはpc1261で決める(NoneならmemのROMで決める)。
     keywordsを省くとmemのROMの表を読む(ROMなしの本体では、その機種の表を渡す)。
     入らない長さの行があればNone"""
+    if pc1360_basic.is_pc1360(mem):  # PC-1360 (fork)
+        return pc1360_basic.encode_program(text)
     pc1261 = is_pc1261(mem) if pc1261 is None else pc1261
     if keywords is None:
         keywords = keyword_table_pc1261(mem) if pc1261 else keyword_table(mem)

@@ -46,6 +46,7 @@ SHIFTED_1245 = {**SHIFTED, "(": "1", ")": "2"}
 SHIFTED_1261 = {k: v for k, v in SHIFTED_1245.items() if k != EXP} | {"¥": "6"}
 MODELS_1261 = ("1260", "1261", "1262")
 MODELS_1245 = ("1245", "1245x")
+MODELS_1350 = ("1350", "1360")  # PC-1360 (fork): same keys as the PC-1350
 
 
 def _kana_table(plain_keys: str, shift_keys: str) -> dict[str, list[list[str]]]:
@@ -93,9 +94,11 @@ PLAIN = set("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-*/=.")
 
 def keys_for(text: str, model: str = "1251") -> list[list[str]]:
     """押すキーの列。[["SHIFT"], ["I"]]のように1打鍵ずつ並べる"""
+    if model == "1360":  # PC-1360 (fork): no kana input
+        text = "".join(c for c in _half_kana(text) if c not in KANA_1350)
     if model in MODELS_1261:
         return _keys_for_1261(normalize(text).replace(EXP, "E"))
-    if model == "1350":
+    if model in MODELS_1350:
         return _keys_for_1350(normalize(text).replace(EXP, "E"))
     shifted = SHIFTED_1245 if model in MODELS_1245 else SHIFTED
     out: list[list[str]] = []
@@ -116,9 +119,11 @@ def keys_for(text: str, model: str = "1251") -> list[list[str]]:
 
 def typed_text(text: str, model: str = "1251") -> str:
     """打ち込んだときにROMへ届く字の並び(keys_forが打てる字だけを、打つ形で残す)"""
+    if model == "1360":  # PC-1360 (fork): no kana input
+        text = "".join(c for c in _half_kana(text) if c not in KANA_1350)
     if model in MODELS_1261:
         return typed_text_1261(text)
-    if model == "1350":
+    if model in MODELS_1350:
         return typed_text_1350(text)
     shifted = SHIFTED_1245 if model in MODELS_1245 else SHIFTED
     out = []
@@ -443,7 +448,7 @@ def _append_fits(line: str, parts: list[str]) -> bool:
 def too_long(text: str, model: str = "1251") -> str | None:
     """keys_for_programで打ち込むと欠ける最初の行。どの行も欠けずに入ればNone。
     PC-1261系とPC-1350はカナを2字に数え、カナを含めて79字を超える行は入らないとみる"""
-    pc1261 = model in MODELS_1261 or model == "1350"
+    pc1261 = model in MODELS_1261 or model in MODELS_1350
     for line in normalize(text).split("\n"):
         if not line.strip():
             continue
@@ -479,7 +484,7 @@ def keys_for_program(text: str, model: str = "1251") -> list[list[str]]:
     for line in normalize(text).split("\n"):
         if not line.strip():
             continue
-        if model == "1350":  # 文字列の中の小文字はそのまま打つ(_keys_for_1350)
+        if model in MODELS_1350:  # 文字列の中の小文字はそのまま打つ(_keys_for_1350)
             line = _upper_outside_quotes(line)
         else:
             line = "".join(ch.upper() if ch.isascii() else ch for ch in line)
@@ -499,7 +504,7 @@ def keys_for_program(text: str, model: str = "1251") -> list[list[str]]:
                 continue
             # ▶1回で呼び出し(カーソルは中身の先頭)、pos回進めて、字数だけINSであけて打つ
             out.extend([["RIGHT"]] * (1 + pos))
-            if model == "1350":  # PC-1350にはINSキーがある
+            if model in MODELS_1350:  # PC-1350にはINSキーがある
                 out.extend([["INS"]] * len(piece))
             else:
                 out.extend([["SHIFT"], ["RIGHT"]] * len(piece))

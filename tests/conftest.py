@@ -96,6 +96,8 @@ def pytest_collection_modifyitems(config, items):
                     pytest.mark.skip(reason="PC-1260/1261/1262のROMがない(rom/cpu-1260.romなど)")
                 )
             continue
+        if item.module.__name__ == "test_pc1360":  # PC-1360 (fork): marks its own tests
+            continue
         if item.module.__name__ == "test_pc1350":
             if not HAVE_ROM_1350:
                 item.add_marker(pytest.mark.skip(reason="PC-1350のROMがない(rom/cpu-1350.romなど)"))
