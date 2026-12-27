@@ -379,7 +379,7 @@ def new_machine(
     """機種の本体を作る。cardとoverseasはPC-1350だけが使う。romがFalseなら、ROMを読まずに
     ROMの番地を0で埋めた本体を作る(マシン語の作業欄で、ROMなしでマシン語だけを動かす)"""
     if model == "1360":  # PC-1360 (fork)
-        return pc1360.PC1360(norom=not rom)
+        return pc1360.PC1360(norom=not rom, card=card)
     if MODELS[model].family == "1350":
         return PC1350(model=model, card=card, overseas=overseas, norom=not rom)
     return PC1251(model=model, norom=not rom)

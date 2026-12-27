@@ -48,7 +48,8 @@ def _errors_problem(prog: Program, name: str) -> Problem | None:
 
 def card_problem(prog: Program, m: PC1251, name: str) -> Problem | None:
     """# card: のRAMカードを差していないとき(PC-1350)"""
-    if not prog.card or m.model.family != "1350" or m.card >= prog.card:
+    # PC-1360 (fork): name was family; "# card:" is about the PC-1350
+    if not prog.card or m.model.name != "1350" or m.card >= prog.card:
         return None
     if host.WEB:  # ブラウザでは、ページの上でRAMカードを選ぶ
         return tr("load.web_needs_kb_ram_card", name=name, n=prog.card), 10

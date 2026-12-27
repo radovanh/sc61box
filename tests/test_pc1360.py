@@ -5,7 +5,7 @@ import pytest
 from helpers import finish, make_app, settle
 from helpers import typ as _typ
 
-from sc61box import basictext, display, keytype, machine, pc1360, pc1360_basic, programs, tape
+from sc61box import basictext, display, keytype, machine, pc1360_basic, programs, tape
 from sc61box.autotype import Typer
 from sc61box.lcdtext import lcd_text
 from sc61box.machine import CLOCK, KEYS_1350, find_rom, new_machine
@@ -26,9 +26,9 @@ def lines(m):
     return [s.rstrip().rstrip("_") for s in lcd_text(m).split("\n")]
 
 
-def boot():
+def boot(card=0):
     """A new machine asks whether to clear the RAM card; answer Y"""
-    m = new_machine("1360")
+    m = new_machine("1360", card)
     m.run(CLOCK * 2)
     t = Typer(m)
     t.add_keys([["Y"]])
@@ -290,16 +290,63 @@ def test_single_bank_is_not_taken_for_a_basic_rom(tmp_path):
         open(paths.data_dir() + "/bas-1251.rom", "rb")
 
 
+CARDS = [(0, 0x8030, "31134."), (16, 0xC030, "14750."), (8, 0xE030, "6558.")]
+
+
+@needs_rom
+@pytest.mark.parametrize("card, start, free", CARDS)
+def test_ram_cards(card, start, free, tmp_path):
+    m, t = boot(card)
+    assert m.card == card and m.model.prog_start == start == m._word(0xFFD7)
+    assert free in "".join(typ(m, t, "MEM\n"))
+    data = basictext.encode_program("10 A=0\n20 A=A+1:IF A<5 THEN 20\n30 PRINT A*7\n", m.mem)
+    typ(m, t, "", mode="PRO")
+    assert m.store_program(data)
+    assert "35." in "".join(typ(m, t, "RUN\n", mode="RUN"))
+    m.power_off()
+    path = str(tmp_path / "ram.bin")
+    m.save_ram(path)
+    m2 = new_machine("1360", card)
+    assert m2.load_ram(path)
+    m2.run(CLOCK * 2)
+    assert "CLEAR" not in lcd_text(m2)
+    assert basictext.program_text(m2.mem, start=start).endswith("30 PRINT A*7\n")
+    other = new_machine("1360", 8 if card != 8 else 16)
+    assert not other.load_ram(path)
+    with pytest.raises(ValueError):
+        other.restore(m.snapshot())
+
+
+def test_small_card_repeats():
+    m = new_machine("1360", 8, rom=False)
+    m.write(0x8123, 0x55)
+    assert [m.read(a) for a in (0x8123, 0xA123, 0xC123, 0xE123)] == [0x55] * 4
+    assert m.writable(0xE123) and not m.writable(0x8123)
+
+
 def test_menu_shows_the_card():
     app = make_app("1360", norom=True)
     labels = [i.label for i in app.popup_items("model")]
-    assert labels.count("PC-1360 32KBカード") == 1 and "PC-1360" not in labels
+    assert [x for x in labels if "1360" in x] == [
+        "PC-1360 8KBカード", "PC-1360 16KBカード", "PC-1360 32KBカード"
+    ]  # fmt: skip
     assert {"PC-1350", "PC-1350 8KBカード", "PC-1350 16KBカード"} <= set(labels)
     app.open_bar_popup("model")
     assert app.popup_mark() == "PC-1360 32KBカード"
-    assert app.bar_info().startswith("PC-1360 32KBカード")
+    app.switch_model_to("1360", 8)
+    assert app.closing and app.switch_card == 8
+    app = make_app("1360", norom=True, card=8)
+    assert app.bar_info().startswith("PC-1360 8KBカード")
+    assert app.ram_file.endswith("ram-1360-8k-norom.bin")
 
 
-def test_card_is_ignored():
-    assert new_machine("1360", 16, rom=False).card == 0
-    assert pc1360.MODEL.ram == (0x8000, 0x10000)
+@pytest.mark.parametrize("card, start, _free", CARDS)
+def test_default_address_for_bin_files(card, start, _free, tmp_path, monkeypatch):
+    from sc61box import host
+
+    asked = []
+    monkeypatch.setattr(host, "ask_text", lambda title, text, default: asked.append(default))
+    path = tmp_path / "x.bin"
+    path.write_bytes(b"\x37")
+    make_app("1360", norom=True, card=card).open_bin(str(path))
+    assert asked == [f"&{start:04X}"]

@@ -155,10 +155,12 @@ def start(
             err=True,
         )
         raise typer.Exit(2)
+    if model == "1360" and card == 32:  # PC-1360 (fork): the 32 KB card is its default
+        args.card = card = 0
     if card not in (0, 8, 16):
         typer.echo(tr("cli.ram_card_size_must"), err=True)
         raise typer.Exit(2)
-    if model != "1350":  # PC-1360 (fork): it is also of the family "1350", without cards
+    if MODELS[model].family != "1350":
         args.card = card = 0
     if check_routines is not None or list_routines:
         _routine_tool(model, check_routines, list_routines)

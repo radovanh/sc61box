@@ -15,7 +15,8 @@ pc1360.cpp and the "SYSTEM 1360" handbook, checked by running the ROM):
     3800, 3A00 11-pin and serial port latches
     3E00       keyboard strobe: a row NUMBER 1-7 (the PC-1350 has a bit mask there)
     4000-7FFF  BASIC ROM, one of 8 banks of 16 KB
-    8000-FFFF  RAM card in slot 1 (only 32 KB is offered)
+    8000-FFFF  RAM card in slot 1: 32 KB from 8000, 16 KB from C000 or 8 KB from E000. A smaller
+               card is repeated over the whole range; without that the ROM does not start
 
 BASIC ROM file: bas-1360.rom, 128 KB, the banks b0-1360.rom ... b7-1360.rom joined in order.
 """
@@ -23,6 +24,7 @@ BASIC ROM file: bas-1360.rom, 128 KB, the banks b0-1360.rom ... b7-1360.rom join
 import hashlib
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 
 from . import machine, pc1360_basic
 from .machine import LCD_BANDS_1350, MODELS, PC1251, PC1350, Model, read_rom
@@ -30,7 +32,10 @@ from .sc61860 import A, B, I
 
 BANK_SIZE = 0x4000
 BANKS = 8
-CARD_KB = 32  # shown after the name in the model menu
+# RAM card (KB) and where its RAM starts, in the order of the model menu. 0 is the 32 KB card: it is
+# the default, and its files are named without a card (ram-1360.bin)
+CARDS_1360 = {8: 0xE000, 16: 0xC000, 0: 0x8000}
+DEFAULT_KB = 32
 BAS_ROM_SIZE = BANK_SIZE * BANKS
 # A single bank, as other emulators name them (16 KB, the size of the PC-1251's BASIC ROM)
 BANK_FILE = re.compile(r"b[0-7]-1360\.rom", re.IGNORECASE)
@@ -87,7 +92,7 @@ GLYPHS = BANK_SIZE + 0x0230 - 5 * (0x41 - 0x20)
 
 
 class PC1360(PC1350):
-    """The PC-1360 with a 32 KB RAM card. Without ROM only the machine-code workbench works"""
+    """The PC-1360 with one RAM card. Without ROM only the machine-code workbench works"""
 
     def __init__(
         self,
@@ -95,6 +100,7 @@ class PC1360(PC1350):
         bas_rom: bytes | None = None,
         model: str = "1360",
         norom: bool = False,
+        card: int = 0,
     ):
         # PC1350.__init__ would lay out the PC-1350's own RAM; only PC1251's part is wanted
         self._bank = 0
@@ -107,7 +113,12 @@ class PC1360(PC1350):
             pc1360_basic.register_rom(cpu_rom)
             self._rom_sha = hashlib.sha1(cpu_rom + self.banks).hexdigest()
         PC1251.__init__(self, cpu_rom, self.banks[:BANK_SIZE], model, norom)
-        self.card = 0
+        self.card = card
+        lo = CARDS_1360[card]
+        # BASIC starts 30h after the start of the RAM: E030, C030 or 8030
+        self.model = replace(self.model, ram=(lo, 0x10000), prog_start=lo + 0x30)
+        self.wmask[0x8000:lo] = bytes(lo - 0x8000)
+        self._ram_lo, self._ram_mask = lo, 0xFFFF - lo
         self.overseas = False
         self.mode = "ON"
         self.ko = 0  # last strobe written to 3E00
@@ -155,6 +166,8 @@ class PC1360(PC1350):
     def read(self, a: int) -> int:
         if 0x3400 <= a < 0x4000:
             return self._read_port(a)
+        if 0x8000 <= a < self._ram_lo:  # the card repeated
+            a = self._ram_lo | (a & self._ram_mask)
         return self.mem[a]
 
     def _read_port(self, a: int) -> int:
@@ -167,9 +180,12 @@ class PC1360(PC1350):
         return self.ko if a == 0x3E00 else 0
 
     def writable(self, a: int) -> bool:
+        """The repeats of the card do not count, so that a program for a bigger card is refused"""
         return 0 <= a < 0x10000 and bool(self.wmask[a])
 
     def write(self, a: int, v: int) -> None:
+        if 0x8000 <= a < self._ram_lo:
+            a = self._ram_lo | (a & self._ram_mask)
         if self.wmask[a]:
             if a < 0x3400:
                 self._lcd_dirty = True

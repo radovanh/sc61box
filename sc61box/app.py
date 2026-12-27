@@ -251,8 +251,8 @@ PAD_SOURCES = ("app.saved", "app.saved_default", "app.factory_mapping", "app.pad
 
 def model_label(title: str, card: int) -> str:
     """機種のメニューの表示(RAMカードがあればその大きさも)"""
-    if title == pc1360.MODEL.title:  # PC-1360 (fork): its card is fixed (m.card stays 0)
-        card = pc1360.CARD_KB
+    if title == pc1360.MODEL.title:  # PC-1360 (fork): it always has a card
+        card = card or pc1360.DEFAULT_KB
     return title + (" " + tr("app.kb_card", n=card) if card else "")
 
 
@@ -415,7 +415,7 @@ class App:
         pygame.mixer.pre_init(RATE, -16, 1, 512, allowedchanges=0)
         i18n.set_language(i18n.choose(args.lang, self._view_pref("lang")))
         model = args.model
-        card = args.card if model == "1350" else 0  # PC-1360 (fork): was family == "1350"
+        card = args.card if MODELS[model].family == "1350" else 0
         # ROMがなければROMなしで動かし、マシン語の作業欄を出す
         self.m, norom = open_machine(model, card, args.overseas, args.norom, args.basic)
         self.is1350 = self.m.model.family == "1350"
@@ -2064,7 +2064,13 @@ class App:
             return [
                 item(model_label(m.title, card), "", partial(self.switch_model_to, m.name, card))
                 for m in MODELS.values()
-                for card in ((0, 8, 16) if m.name == "1350" else (0,))  # PC-1360 (fork): was family
+                for card in (
+                    pc1360.CARDS_1360  # PC-1360 (fork)
+                    if m.name == "1360"
+                    else (0, 8, 16)
+                    if m.family == "1350"
+                    else (0,)
+                )
             ]
         if kind == "bench":
             return self.bench_items()
