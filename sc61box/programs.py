@@ -653,7 +653,9 @@ def folder_items(folder: str) -> list[Program]:
         names = []
     for f in names:
         path = os.path.abspath(os.path.join(folder, f))
-        if f.lower().endswith(".bin") and os.path.isfile(path) and os.path.realpath(path) not in used:
+        if not f.lower().endswith(".bin") or not os.path.isfile(path):
+            continue
+        if os.path.realpath(path) not in used:
             progs.append(Program(name=f, title=f, paths=[path]))
     return progs
 
